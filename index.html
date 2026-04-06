@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Debate Partner - Final Fix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background: radial-gradient(circle at center, #020617, #1e1b4b, #020617); color: #f1f5f9; min-height: 100vh; display: flex; flex-direction: column; align-items: center; font-family: sans-serif; }
+        .glass-card { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(15px); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 20px; }
+        .mic-btn { width: 75px; height: 75px; border-radius: 50%; background: linear-gradient(135deg, #3b82f6, #a855f7); display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.3s; border: none; }
+        .mic-btn.recording { background: #ef4444; box-shadow: 0 0 25px #ef4444; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .bar { width: 4px; height: 15px; background: #60a5fa; border-radius: 2px; transition: 0.1s; }
+    </style>
+</head>
+<body class="p-6">
+
+    <header class="text-center mb-8">
+        <h1 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400">AI SPEAKING PARTNER</h1>
+        <p class="text-blue-300 text-sm mt-2 font-medium">Bản sửa lỗi kết nối 100%</p>
+    </header>
+
+    <main class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="glass-card p-10 flex flex-col items-center justify-center space-y-6">
+            <div id="status" class="text-xs font-bold text-blue-400 tracking-widest uppercase">Trạng thái: Sẵn sàng</div>
+            <div class="flex items-end gap-1.5 h-16" id="visualizer"></div>
+            <button class="mic-btn" id="micBtn"><i class="fas fa-microphone text-2xl text-white"></i></button>
+            <div class="w-full p-4 bg-black/40 rounded-xl border border-white/5"><p id="transcript" class="text-gray-400 text-sm italic text-center italic">"Nhấn để nói..."</p></div>
+        </div>
+
+        <div class="glass-card p-8 flex flex-col h-[480px]">
+            <h2 class="text-lg font-bold mb-4 text-purple-400"><i class="fas fa-robot"></i> AI PHẢN BIỆN</h2>
+            <div id="feedbackContent" class="flex-1 overflow-y-auto text-gray-200 space-y-4 pr-2 text-sm leading-relaxed">
+                <p class="text-gray-600">Đang đợi giọng nói...</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- CHÈN API KEY CỦA BẠN VÀO ĐÂY ---
+        const MY_KEY = "AIzaSyDlPchdd9f3EG_Q57nprVqey9X5l4GQxkA".trim(); 
+
+        const micBtn = document.getElementById('micBtn');
+        const statusText = document.getElementById('status');
+        const feedbackContent = document.getElementById('feedbackContent');
+        const transcriptText = document.getElementById('transcript');
+        const visualizer = document.getElementById('visualizer');
+
+        for(let i=0; i<12; i++) {
+            const bar = document.createElement('div'); bar.className = 'bar';
+            visualizer.appendChild(bar);
+        }
+
+        let isRecording = false;
+        const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.lang = 'vi-VN';
+
+        recognition.onstart = () => {
+            isRecording = true; micBtn.classList.add('recording'); statusText.innerText = "ĐANG NGHE...";
+            window.vAnim = setInterval(() => { document.querySelectorAll('.bar').forEach(b => b.style.height = Math.random() * 50 + 5 + 'px'); }, 100);
+        };
+
+        recognition.onresult = (e) => {
+            const text = e.results[0][0].transcript;
+            transcriptText.innerText = `"${text}"`;
+            callGeminiAI(text);
+        };
+
+        recognition.onend = () => {
+            isRecording = false; micBtn.classList.remove('recording'); clearInterval(window.vAnim);
+            document.querySelectorAll('.bar').forEach(b => b.style.height = '15px');
+        };
+
+        micBtn.onclick = () => { isRecording ? recognition.stop() : recognition.start(); };
+
+        async function callGeminiAI(userText) {
+            statusText.innerText = "ĐANG KẾT NỐI AI...";
+            feedbackContent.innerHTML = "Đang phân tích...";
+
+            // Danh sách các model để thử (Flash 1.5 là ổn định nhất hiện nay)
+            const models = ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-pro'];
+            let success = false;
+
+            for (let model of models) {
+                if (success) break;
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${MY_KEY}`;
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ contents: [{ parts: [{ text: `Nhận xét ngắn độ mượt và phản biện ý này: ${userText}` }] }] })
+                    });
+
+                    const data = await response.json();
+                    if (data.candidates && data.candidates[0].content) {
+                        const result = data.candidates[0].content.parts[0].text;
+                        feedbackContent.innerHTML = result.replace(/\n/g, '<br>');
+                        statusText.innerText = "HOÀN TẤT";
+                        success = true;
+                    }
+                } catch (e) { console.log("Thử model tiếp theo..."); }
+            }
+
+            if (!success) {
+                feedbackContent.innerHTML = "<b class='text-red-400'>VẪN LỖI KẾT NỐI:</b><br>1. Hãy thử dùng Chrome/Edge.<br>2. Quan trọng: Mở bằng 'Live Server' trên VS Code hoặc tải file lên GitHub/Vercel để chạy. Đừng click đúp trực tiếp vào file.";
+            }
+        }
+    </script>
+</body>
+</html>
